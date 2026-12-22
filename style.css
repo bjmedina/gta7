@@ -11,7 +11,6 @@ body:not(.title) #menu { display: none; }
 h1 { font: 400 clamp(84px, 21vw, 250px)/.84 Bungee, Impact, sans-serif; text-transform: uppercase; }
 h1 span { display: block; width: max-content; color: var(--cream); text-shadow: 0 .045em 0 var(--red), 0 .09em 0 var(--ink); }
 h1 i { font-style: normal; color: var(--sun); }
-h1 span:nth-child(2) { font-size: .268em; line-height: 1.5; }
 #play { font: 400 30px/1 Bungee, sans-serif; padding: 20px 46px 18px; border: 0; border-radius: 6px; color: #fff; background: var(--red); box-shadow: 0 6px 0 #8e1227; cursor: pointer; }
 #play:hover { background: #ec3550; } #play:active { transform: translateY(4px); box-shadow: 0 2px 0 #8e1227; } #play:disabled { background: #6d6474; box-shadow: 0 6px 0 #453e4c; cursor: default; }
 button:focus-visible, a:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }

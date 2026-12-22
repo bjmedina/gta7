@@ -1,4 +1,4 @@
-# GTA 7: Grand Theft Gardens
+# GTA 7
 
 A browser driving game on the real streets of Miami-Dade, from Hialeah Gardens and Miami Gardens to Downtown, Miami Beach, Coral Gables, Pinecrest and Key Biscayne.
 
