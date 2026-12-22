@@ -1,0 +1,8 @@
+# source data the packs are built from (see README)
+/data/aerial/
+/data/aerial.json
+/data/coarse/
+/data/coarse.json
+/data/b/
+__pycache__/
+.DS_Store

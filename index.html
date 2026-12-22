@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grand Theft Gardens</title>
+<meta name="claude:search" content="A 3D open-world driving game on the real streets of Hialeah Gardens, Hialeah, Miami Lakes, Opa-locka and Miami Gardens. Pick any starting spot on a map, float down under a beach umbrella, then drive, fly, ride airboats on the canals, deliver coffee, race and dodge the police. A sunny, comic, fan-made parody in the style of Grand Theft Auto.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="description" content="An open-world driving game on the real streets of Hialeah Gardens, Hialeah, Miami Lakes, Opa-locka and Miami Gardens.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="title">
+<canvas id="game"></canvas>
+<div id="hud" hidden>
+  <div id="radarBox"><canvas id="radar" width="360" height="360"></canvas><div id="clock"></div></div>
+  <div id="stats"><div id="cash">$0</div><div id="stars" aria-label="Wanted level"><i></i><i></i><i></i><i></i><i></i></div><div id="life"><b></b></div><div id="croq"></div></div>
+  <div id="place"><div id="city"></div><div id="street"></div></div>
+  <div id="speed"><b></b> mph</div>
+  <div id="job"></div><div id="prompt"></div><div id="toast"></div><div id="radio"></div><div id="bubbles"></div>
+  <div id="help"></div>
+</div>
+<div id="big" hidden><b></b><span></span></div>
+<div id="mapView" hidden><canvas id="bigmap"></canvas><p>Click to set a destination. Scroll to zoom, drag to pan. <kbd>Tab</kbd> closes.</p><button id="mapDrop" type="button" hidden>Drop me there</button><button id="mapClose" type="button">Close map</button></div>
+<section id="picker" hidden aria-labelledby="pickh">
+  <canvas id="spotmap" aria-label="City map. Click to choose a starting point."></canvas>
+  <div id="panel">
+    <h2 id="pickh">Where do you want to start?</h2>
+    <input id="spotq" type="search" autocomplete="off" spellcheck="false" placeholder="Place, street or address" aria-label="Search for a place, street or address">
+    <div id="spots"></div>
+    <div id="chosen"><b id="spotname"></b><span id="spotwhere"></span></div>
+    <div id="go"><button id="dropin" type="button">Drop in</button><button id="anywhere" type="button">Surprise me</button></div>
+  </div>
+</section>
+<div id="falling" hidden><b>Dropping in</b><span></span></div>
+<div id="touch" hidden><div id="stick"><i></i></div><button data-k="Space" type="button">Jump</button><button data-k="KeyE" type="button">Get in</button><button data-k="Fire" type="button">Throw</button><button data-k="Tab" type="button">Map</button><button data-k="KeyF" type="button">Job</button></div>
+<main id="menu">
+  <h1><span>Grand</span><span>Theft</span><span>Gardens</span></h1>
+  <p class="where">Hialeah Gardens to Miami Gardens</p>
+  <button id="play" type="button" disabled>Loading</button>
+  <div id="bar"><i></i></div>
+  <p class="fine">A fan-made parody. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Aerial photos: USGS. Textures: Poly Haven, ambientCG. Engine: three.js.</p>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

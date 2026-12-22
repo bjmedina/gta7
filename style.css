@@ -1,0 +1,55 @@
+@font-face { font-family: Bungee; src: url(vendor/bungee.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: Saira; font-weight: 600; src: url(vendor/saira-600.woff2) format("woff2"); }
+@font-face { font-family: Saira; font-weight: 800; src: url(vendor/saira-800.woff2) format("woff2"); }
+:root { --cream: #fff4dc; --ink: #14262b; --red: #d9273f; --teal: #13a08f; --sun: #ffc23d; }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: #2b2438; color: var(--cream); font: 600 17px/1.3 Saira, "Arial Narrow", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; }
+#menu { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 14px; padding: clamp(20px, 5vw, 64px); background: linear-gradient(12deg, rgba(20,20,38,.82), rgba(20,20,38,.1) 58%, transparent); }
+body:not(.title) #menu { display: none; }
+h1 { font: 400 clamp(46px, 11.5vw, 150px)/.84 Bungee, Impact, sans-serif; text-transform: uppercase; }
+h1 span { display: block; width: max-content; color: var(--cream); text-shadow: 0 .045em 0 var(--red), 0 .09em 0 var(--ink); }
+h1 span:nth-child(3) { color: var(--sun); }
+h1 span:nth-child(2) { font-size: .62em; line-height: 1.06; }
+.where { font-size: clamp(19px, 2.4vw, 28px); font-weight: 800; }
+#play { font: 400 30px/1 Bungee, sans-serif; padding: 20px 46px 18px; border: 0; border-radius: 6px; color: #fff; background: var(--red); box-shadow: 0 6px 0 #8e1227; cursor: pointer; }
+#play:hover { background: #ec3550; } #play:active { transform: translateY(4px); box-shadow: 0 2px 0 #8e1227; } #play:disabled { background: #6d6474; box-shadow: 0 6px 0 #453e4c; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+#bar { width: min(320px, 70vw); height: 6px; background: rgba(255,255,255,.25); border-radius: 3px; overflow: hidden; } #bar i { display: block; height: 100%; width: 0; background: var(--sun); }
+.fine { font-size: 14px; opacity: .85; max-width: 60ch; } a { color: inherit; }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.85), 0 0 8px rgba(0,0,0,.4); }
+#radarBox { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; } #radar { display: block; width: 190px; height: 190px; border-radius: 12px; border: 4px solid var(--ink); box-shadow: 0 0 0 2px var(--cream); }
+#clock { position: absolute; white-space: nowrap; left: 200px; bottom: 0; font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; }
+#stats { position: absolute; right: 22px; top: 16px; text-align: right; } #cash { font: 400 34px/1 Bungee, sans-serif; color: #8ee06a; font-variant-numeric: tabular-nums; }
+#stars { display: flex; gap: 5px; justify-content: flex-end; margin: 8px 0; } #stars i { width: 24px; height: 24px; background: rgba(235,235,245,.34); clip-path: polygon(50% 0, 61% 36%, 98% 36%, 68% 58%, 79% 95%, 50% 72%, 21% 95%, 32% 58%, 2% 36%, 39% 36%); } #stars i.on { background: var(--sun); } #stars.fade i.on { animation: bl .5s steps(2) infinite; } @keyframes bl { 50% { opacity: .25; } }
+#life { width: 170px; height: 10px; margin-left: auto; background: rgba(0,0,0,.5); border-radius: 3px; overflow: hidden; } #life b { display: block; height: 100%; background: var(--red); } #croq { margin-top: 6px; font-size: 16px; }
+#place { position: absolute; right: 22px; bottom: 20px; text-align: right; } #city { font: 400 25px/1.1 Bungee, sans-serif; color: var(--sun); } #street { font-size: 21px; font-weight: 800; }
+#speed { position: absolute; right: 22px; bottom: 82px; font-size: 18px; } #speed b { font: 400 40px/1 Bungee, sans-serif; }
+#job { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); font-size: 22px; font-weight: 800; text-align: center; white-space: pre-line; }
+#prompt { position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%); background: var(--ink); padding: 8px 16px; border-radius: 6px; font-size: 19px; text-shadow: none; white-space: nowrap; } #prompt:empty { display: none; }
+kbd { font: 800 .92em Saira, sans-serif; background: var(--cream); color: var(--ink); padding: 0 7px; border-radius: 4px; text-shadow: none; }
+#toast { position: absolute; left: 22px; top: 18px; max-width: 360px; font-size: 20px; transition: opacity .4s; } #radio { position: absolute; left: 50%; top: 88px; transform: translateX(-50%); font: 400 24px Bungee, sans-serif; opacity: 0; transition: opacity .5s; }
+#bubbles span { position: absolute; left: 0; top: 0; background: var(--cream); color: var(--ink); font-size: 16px; font-weight: 800; padding: 3px 10px; border-radius: 10px; text-shadow: none; white-space: nowrap; }
+#help { position: absolute; left: 225px; bottom: 56px; font-size: 15px; max-width: 380px; line-height: 1.75; }
+#big { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(20,12,30,.55); pointer-events: none; } #big b { font: 400 clamp(54px, 12vw, 150px)/1 Bungee, sans-serif; color: var(--red); text-shadow: 0 .05em 0 var(--ink); } #big span { font-size: 24px; }
+#mapView { position: fixed; inset: 0; background: #33463a; } #bigmap { width: 100%; height: 100%; cursor: crosshair; } #mapView p { position: absolute; left: 20px; bottom: 16px; background: var(--ink); padding: 8px 14px; border-radius: 6px; } #mapClose { position: absolute; right: 18px; top: 18px; font: 800 18px Saira, sans-serif; padding: 10px 18px; border: 0; border-radius: 6px; background: var(--red); color: #fff; }
+#touch button { position: fixed; right: 20px; width: 78px; height: 52px; border: 0; border-radius: 26px; background: rgba(20,38,43,.72); color: var(--cream); font: 800 16px Saira, sans-serif; } #touch button:nth-of-type(1) { bottom: 110px; } #touch button:nth-of-type(2) { bottom: 172px; } #touch button:nth-of-type(3) { bottom: 110px; right: 108px; } #touch button:nth-of-type(4) { bottom: 172px; right: 108px; }
+#stick { position: fixed; left: 24px; bottom: 30px; width: 130px; height: 130px; border-radius: 50%; background: rgba(20,38,43,.45); border: 2px solid var(--cream); } #stick i { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: var(--cream); }
+.touch #radarBox { bottom: auto; top: 14px; left: 14px; } .touch #radar { width: 112px; height: 112px; } .touch #clock { left: 0; bottom: -28px; } .touch #help { display: none; } .touch #toast { top: 160px; left: 14px; max-width: 60vw; } .touch #place { bottom: 12px; } .touch #speed { bottom: 66px; right: 22px; }
+@media (max-width: 600px) { #place #city { font-size: 17px; } #street { font-size: 16px; } #cash { font-size: 25px; } #life { width: 130px; } #stars i { width: 19px; height: 19px; } #job { top: 130px; width: 60vw; } #help { display: none; } }
+@media (prefers-reduced-motion: reduce) { #stars.fade i.on { animation: none; opacity: .5; } }
+.title #touch { display: none; } #touch button:nth-of-type(5) { bottom: 234px; }
+
+#picker { position: fixed; inset: 0; background: #33463a; } #spotmap { position: absolute; left: 380px; top: 0; width: calc(100% - 380px); height: 100%; cursor: crosshair; touch-action: none; }
+#panel { position: absolute; left: 0; top: 0; bottom: 0; width: 380px; display: flex; flex-direction: column; gap: 14px; padding: 26px 22px 22px; background: var(--ink); }
+#panel h2 { font: 400 27px/1.12 Bungee, sans-serif; text-wrap: balance; }
+#spotq { width: 100%; font: 600 19px Saira, sans-serif; padding: 11px 14px; border: 0; border-radius: 6px; background: var(--cream); color: var(--ink); user-select: text; -webkit-user-select: text; appearance: none; } #spotq::placeholder { color: #6d6a60; } #spotq:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+#spots { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; margin: 0 -10px; scrollbar-color: #48616a transparent; } #spots p { padding: 10px; }
+#spots button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-radius: 6px; background: none; color: var(--cream); font: 600 15px/1.25 Saira, sans-serif; cursor: pointer; } #spots button b { display: block; font-size: 19px; font-weight: 800; } #spots button span { color: #b9c6bf; } #spots button:hover { background: #22393f; } #spots button[aria-pressed="true"] { background: var(--cream); color: var(--ink); } #spots button[aria-pressed="true"] span { color: #55605a; }
+#chosen { border-top: 2px solid #2f474e; padding-top: 14px; } #chosen b { display: block; font: 400 21px/1.15 Bungee, sans-serif; color: var(--sun); overflow-wrap: anywhere; } #chosen span { color: #cfd8d2; }
+#go { display: flex; gap: 10px; } #go button { font: 800 19px Saira, sans-serif; padding: 14px 18px; border: 0; border-radius: 6px; cursor: pointer; } #dropin { flex: 1; background: var(--red); color: #fff; } #dropin:hover { background: #ec3550; } #anywhere { background: #2f474e; color: var(--cream); } #anywhere:hover { background: #3c5861; }
+#falling { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; padding: 20px; background: #dfe9ee; color: var(--ink); transition: opacity .7s; } #falling.out { opacity: 0; pointer-events: none; } #falling b { font: 400 clamp(34px, 7vw, 74px)/1 Bungee, sans-serif; } #falling span { font-size: 24px; font-weight: 800; }
+#mapDrop { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); font: 800 19px Saira, sans-serif; padding: 13px 24px; border: 0; border-radius: 6px; background: var(--sun); color: var(--ink); cursor: pointer; }
+@media (max-width: 760px) { #spotmap { left: 0; width: 100%; height: 42%; } #panel { width: 100%; top: 42%; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); gap: 10px; } #panel h2 { font-size: 21px; } #spots button { padding: 7px 12px; } #spots button b { font-size: 17px; } #chosen { padding-top: 10px; } #chosen b { font-size: 18px; } #go button { padding: 12px 14px; font-size: 17px; } #mapView p { display: none; } }
+.picking #menu { display: none; }
