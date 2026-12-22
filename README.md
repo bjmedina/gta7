@@ -3,7 +3,7 @@
 A browser driving game on the real streets of Miami-Dade, from Hialeah Gardens and Miami Gardens to Downtown, Miami Beach, Coral Gables, Pinecrest and Key Biscayne.
 
 ## Play
-Online: https://bjmedina.github.io/grand-theft-gardens/
+Online: https://bjmedina.github.io/gta7/
 
 On your own computer:
 
