@@ -22,7 +22,7 @@ function material() {
           float on=step(r,.30+.18*fract(sd*13.)); lit=max(lit,mix(.34,on,near)*step(.05,gl0)*gl0*.85); diffuseColor.rgb*=.93+.07*smoothstep(0.,60.,q.y); }`)
       .replace('#include <opaque_fragment>', `
         { vec3 v=normalize(vW-cameraPosition), n=normalize(vN); float f=gl0*(.16+.7*pow(1.-abs(dot(v,n)),3.)); vec3 rv=reflect(v,n); rv.y=abs(rv.y)+.02; outgoingLight=mix(outgoingLight,skyAt(rv,1.5)*.9,f); outgoingLight+=kNight*lit*mix(vec3(1.,.72,.40),vec3(.75,.88,1.),step(.8,th(vec2(floor(vM.y/3.3),vT.z*50.))))*.75; }\n#include <opaque_fragment>`)
-      .replace('#include <fog_fragment>', `{ float d=distance(vW,cameraPosition), a=1.-exp(-d*(.000125+kStorm*.0011)), b=smoothstep(450.,1150.,d)*(1.-smoothstep(-6.,26.+d*.004,vW.y))*.9; gl_FragColor.rgb=mix(gl_FragColor.rgb,kHor,clamp(max(a,b),0.,1.)); }`);
+      .replace('#include <fog_fragment>', `{ float d=distance(vW,cameraPosition), up=smoothstep(14.,80.,cameraPosition.y), a=1.-exp(-d*(.000125+up*.00042+kStorm*.0011)), b=smoothstep(450.,1150.,d)*(1.-smoothstep(-6.,26.+d*.004,vW.y))*.9; gl_FragColor.rgb=mix(gl_FragColor.rgb,kHor,clamp(max(a,b),0.,1.)); }`);
   }; m.fog = true; return m;
 }
 const BUILT = [[9792, 12212, 30], [6786, 12450, 60], [9970, 12090, 60]]; // drawn by hand in custom() instead

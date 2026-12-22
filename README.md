@@ -1,4 +1,4 @@
-# Grand Theft Gardens
+# GTA 7: Grand Theft Gardens
 
 A browser driving game on the real streets of Miami-Dade, from Hialeah Gardens and Miami Gardens to Downtown, Miami Beach, Coral Gables, Pinecrest and Key Biscayne.
 
@@ -48,4 +48,4 @@ Everything is static files, so any web host works. The game needs index.html, st
 ## Credits
 Map data © OpenStreetMap contributors (ODbL). The map files in `data/` are derived from OpenStreetMap and are available under the same license, https://opendatacommons.org/licenses/odbl/. Aerial photos: USGS (public domain). Wall and ground textures: Poly Haven and ambientCG (CC0). Live radio: NTS (https://www.nts.live), streamed from its own servers. three.js (MIT). Bungee and Saira Condensed fonts (OFL).
 
-A fan-made parody, not affiliated with any game publisher or any of the places shown.
+A fan-made parody, not affiliated with Rockstar Games, Take-Two, or any of the places shown.
