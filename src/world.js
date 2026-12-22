@@ -1,12 +1,13 @@
 // Turns map data into three.js chunks (512 m) as the player moves, and runs the sky and the time of day.
 import * as THREE from '../vendor/three.module.min.js';
-import { CHUNK, inPoly, rng, clamp } from './map.js';
+import { CHUNK, inPoly, rng, clamp, nodeKey } from './map.js';
 import { poleGeo, lampGeo, signalGeo, vmat, merge, box, cyl, paint } from './models.js';
 import { TREES, SHADE, farMat, Grove } from './trees.js';
 import { brandOf, styleOf, houseParts, apartmentParts, shopParts, tenantMat, prism, ACCENTS } from './facades.js';
 import { placesIn, campus, BUSES } from './places.js';
 import { dress, adGlow } from './props.js';
 import { canalMesh, LEVEL } from './canal.js';
+import { beach, bay } from './beach.js';
 import { SKY, SKYGLSL, setSky } from './sky.js';
 import { landmarks } from './landmarks.js';
 import { surfaceMat, vegMask, Lawn } from './ground.js';
@@ -67,7 +68,7 @@ const M = {
   bulb: new THREE.MeshBasicMaterial({ color: 0xffe0a8 }),
 };
 M.glow.map = tex(canvas(128, 128, (g) => { const d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,255,255,.7)'); d.addColorStop(.3, 'rgba(255,255,255,.26)'); d.addColorStop(.6, 'rgba(255,255,255,.07)'); d.addColorStop(.82, 'rgba(255,255,255,.015)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); }), false);
-const K = { curb: C(0xd6d1c5), gutter: C(0x4a4844), grass: C(0x8fa65c), park: C(0x86ad55), lot: C(0x7f7e7c), pave: C(0x9d9990), dirt: C(0xa59470), pool: C(0x46c4d6), water: C(0x2c4a42), walk: C(0xc9c3b6), road: C(0x858482), hwy: C(0x8d8b87), serv: C(0x92908b), apron: C(0x959189), white: C(0xe6e4da), yellow: C(0xe0a92e), conc: C(0xb9b5aa), drive: C(0xa8a296) };
+const K = { curb: C(0xd6d1c5), gutter: C(0x4a4844), grass: C(0x8fa65c), park: C(0x86ad55), lot: C(0x7f7e7c), pave: C(0x9d9990), dirt: C(0xa59470), pool: C(0x46c4d6), sand: C(0xe3d2a6), wood: C(0x5f7f45), dock: C(0x9c8a72), under: C(0x6f7f8c), water: C(0x2c4a42), walk: C(0xc9c3b6), road: C(0x858482), hwy: C(0x8d8b87), serv: C(0x92908b), apron: C(0x959189), white: C(0xe6e4da), yellow: C(0xe0a92e), conc: C(0xb9b5aa), drive: C(0xa8a296) };
 const ROOF = [0xb5633f, 0xa04c30, 0xc98558, 0x7a5747, 0xe4dfd3, 0x6f6b67, 0xb86a48, 0x4d4f52, 0x8a8f86, 0xd0a184, 0x5f7466].map(C);
 const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -95,18 +96,20 @@ export class World {
   }
   // Wooden power poles down one side of the avenues, street lights down the other.
   utilities() {
-    this.util = new Map(); const at = (x, z) => { const k = Math.floor(x / CHUNK) * 4096 + Math.floor(z / CHUNK); let u = this.util.get(k); if (!u) this.util.set(k, (u = { poles: [], wires: [], lamps: [], segs: [], sigs: [] })); return u; };
-    this.uAt = at;
-    for (const r of this.map.roads) {
-      const p = r.p; let d = 20, dl = 8, last = null;
+    this.sigAt = new Map(); for (const s of this.map.signals) { const k = Math.floor(s.x / CHUNK) * 4096 + Math.floor(s.z / CHUNK), l = this.sigAt.get(k); if (l) l.push(s); else this.sigAt.set(k, [s]); }
+  }
+  // Street pieces, light poles and power lines of one chunk, worked out when it is built.
+  chunkUtil(ci, cj) {
+    const u = { poles: [], lamps: [], segs: [], sigs: this.sigAt.get(ci * 4096 + cj) || [] }, mine = (x, z) => Math.floor(x / CHUNK) === ci && Math.floor(z / CHUNK) === cj, roads = new Set(), all = []; this.map.vec.near((ci + .5) * CHUNK, (cj + .5) * CHUNK, CHUNK / 2 - 1, (v) => { if (v.t === 'road') all.push(v); });
+    all.sort((a, b) => a.r.i - b.r.i || a.i - b.i); for (const s of all) { const { r, i, len } = s, a = r.p[i], b = r.p[i + 1], n = Math.max(1, Math.ceil(len / 60)); roads.add(r); for (let k = 0; k < n; k++) { const t = (k + .5) / n; if (mine(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) u.segs.push([r, i, k / n, (k + 1) / n]); } }
+    for (const r of roads) {
+      if (r.h || r.c === 6) continue; const p = r.p, wires = r.c === 3 || r.c === 4 || (r.c === 5 && r.i % 3 === 0); let d = 20, dl = 8, last = null;
       for (let i = 0; i + 1 < p.length; i++) {
-        const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const dx = (bx - ax) / L, dz = (bz - az) / L, n = Math.max(1, Math.ceil(L / 60));
-        for (let k = 0; k < n; k++) { const t = (k + .5) / n; at(ax + (bx - ax) * t, az + (bz - az) * t).segs.push([r, i, k / n, (k + 1) / n]); }
-        const flat = !r.h; if (flat && (r.c === 3 || r.c === 4 || (r.c === 5 && r.i % 3 === 0))) for (; d < L; d += 44) { const o = r.w / 2 + 2.6, x = ax + dx * d + dz * o, z = az + dz * d - dx * o, a = Math.atan2(dx, dz), q = { x, z, a, last }; at(x, z).poles.push(q); last = q; } d -= L;
-        if (flat && r.c >= 1 && r.c <= 5) for (; dl < L; dl += r.c === 5 ? 62 : 42) { const o = r.w / 2 + 1.6, x = ax + dx * dl - dz * o, z = az + dz * dl + dx * o; at(x, z).lamps.push([x, z, Math.atan2(dz, -dx)]); } dl -= L;
+        const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const dx = (bx - ax) / L, dz = (bz - az) / L;
+        if (wires) for (; d < L; d += 44) { const o = r.w / 2 + 2.6, q = { x: ax + dx * d + dz * o, z: az + dz * d - dx * o, a: Math.atan2(dx, dz), last }; if (mine(q.x, q.z)) u.poles.push(q); last = q; } d -= L;
+        if (r.c >= 1 && r.c <= 5) for (; dl < L; dl += r.c === 5 ? 62 : 42) { const o = r.w / 2 + 1.6, x = ax + dx * dl - dz * o, z = az + dz * dl + dx * o; if (mine(x, z)) u.lamps.push([x, z, Math.atan2(dz, -dx)]); } dl -= L;
       }
-    }
-    for (const s of this.map.signals) at(s.x, s.z).sigs.push(s);
+    } return u;
   }
   signTextures() {
     this.signMats = new Set();
@@ -124,13 +127,13 @@ export class World {
     this.map.segs.near(x, z, 34, (q) => { if (hit || q.r === r || !q.r.one || q.r.c > 4 || q.dx * dx + q.dz * dz > -.9) return; const t = (x - q.ax) * q.dx + (z - q.az) * q.dz; if (t < -4 || t > q.len + 4) return; const o = -((q.ax + q.dx * t - x) * dz) + (q.az + q.dz * t - z) * dx; if (o * sd > 0 && Math.abs(o) - r.w / 2 - q.hw < 17) hit = true; }); this.meds.set(k, hit); return hit;
   }
   build(ci, cj) {
-    const map = this.map, x0 = ci * CHUNK, z0 = cj * CHUNK, g = new THREE.Group(), R = rng(ci * 7919 + cj * 104729 + 5), u = this.util.get(ci * 4096 + cj) || { poles: [], wires: [], lamps: [], segs: [], sigs: [] };
-    const land = new Buf(), water = new Buf(), walk = new Buf(1), lot = new Buf(1), curb = new Buf(1), road = new Buf(1), mark = new Buf(), deck = new Buf(1), dmark = new Buf(), plain = new Buf(), flat = new Buf(), tile = new Buf(1), tenants = new Buf(1), fac = { house: new Buf(1, 1), apt: new Buf(1, 1), shop: new Buf(1, 1), ware: new Buf(1, 1), tilt: new Buf(1, 1), school: new Buf(1, 1) }, cols = [];
+    const map = this.map, x0 = ci * CHUNK, z0 = cj * CHUNK, g = new THREE.Group(), R = rng(ci * 7919 + cj * 104729 + 5), u = this.chunkUtil(ci, cj);
+    const low = new Buf(), land = new Buf(), water = new Buf(), walk = new Buf(1), lot = new Buf(1), curb = new Buf(1), road = new Buf(1), mark = new Buf(), deck = new Buf(1), dmark = new Buf(), plain = new Buf(), flat = new Buf(), tile = new Buf(1), tenants = new Buf(1), fac = { house: new Buf(1, 1), apt: new Buf(1, 1), shop: new Buf(1, 1), ware: new Buf(1, 1), tilt: new Buf(1, 1), school: new Buf(1, 1) }, cols = [];
     const mine = (x, z) => Math.floor(x / CHUNK) === ci && Math.floor(z / CHUNK) === cj;
     const things = []; map.vec.near(x0 + CHUNK / 2, z0 + CHUNK / 2, CHUNK / 2 - 1, (v) => things.push(v));
     for (const v of things) { // a big polygon belongs to the chunk holding its first vertex (or the nearest edge of the city)
-      const f = v.t === 'water' ? v.o[0] : v.o.p && v.o.p[0]; if (v.t !== 'land' || !mine(f[0], f[1])) continue;
-      if (v.t === 'land') land.poly(v.o.p, 0, [K.park, K.lot, K.pave, K.dirt, K.pool][v.o.k]);
+      if (v.t !== 'land') continue; const f = v.o.p[0]; if (!mine(f[0], f[1])) continue;
+      if (v.t === 'land') land.poly(v.o.p, 0, [K.park, K.lot, K.pave, K.dirt, K.pool, K.sand, K.wood][v.o.k]);
     }
     // streets
     const lat = (r, i) => { const p = r.p, a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(p.length - 1, i + 1)]; let d1x = b[0] - a[0], d1z = b[1] - a[1], d2x = c[0] - b[0], d2z = c[1] - b[1]; const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z); if (l1) { d1x /= l1; d1z /= l1; } if (l2) { d2x /= l2; d2z /= l2; } if (!l1) { d1x = d2x; d1z = d2z; } if (!l2) { d2x = d1x; d2z = d1z; } let mx = -(d1z + d2z), mz = d1x + d2x; const m = Math.hypot(mx, mz) || 1; mx /= m; mz /= m; const k = 1 / Math.max(.5, mx * -d1z + mz * d1x); return [mx * k, mz * k]; };
@@ -143,11 +146,11 @@ export class World {
       if (hi) {
         const y = (r.i % 7) * .006; deck.along([a[0], a[1], dx, dz, 1 / LW, r.lanes / 2]); strip(deck, -w, w, kc, y); deck.along(null);
         for (const s of [-1, 1]) { const A = P(t0, s * w), Bq = P(t1, s * w), mx = (A[0] + Bq[0]) / 2, mz = (A[2] + Bq[2]) / 2, my2 = (A[1] + Bq[1]) / 2; if (my2 < .5) continue; let inside = false; map.segs.near(mx, mz, 1, (q) => { if (q.r === r || inside) return; const t = (mx - q.ax) * q.dx + (mz - q.az) * q.dz; if (t < 0 || t > q.len) return; if (Math.abs((mx - q.ax) * -q.dz + (mz - q.az) * q.dx) < q.hw + .4 && Math.abs(q.ha + (q.hb - q.ha) * t / q.len - my2) < 1.2) inside = true; });
-          const lo = (h) => (h < 3.2 ? 0 : h - 1.3), top = inside ? 0 : .85; const [p, q] = s > 0 ? [Bq, A] : [A, Bq]; deck.wall(p[0], p[2], q[0], q[2], lo(q[1]), q[1] + top, K.conc, 0, 0, 0, 0, p[1] + top, lo(p[1])); if (!inside) deck.wall(q[0], q[2], p[0], p[2], p[1], p[1] + top, K.conc, 0, 0, 0, 0, q[1] + top, q[1]); }
-        const mid = P((t0 + t1) / 2, 0); if (mid[1] > 4.2) { const uq = [P(t0, -w), P(t1, -w), P(t1, w), P(t0, w)].map((v) => [v[0], v[1] - 1.3, v[2]]); // underside
-          for (const [p, q, s] of [[uq[0], uq[1], uq[2]], [uq[0], uq[2], uq[3]]]) for (const v of (q[0] - p[0]) * (s[2] - p[2]) - (q[2] - p[2]) * (s[0] - p[0]) > 0 ? [p, q, s] : [p, s, q]) deck.v(v[0], v[1], v[2], 0, -1, 0, K.conc);
+          const lo = (h) => (r.br ? h - 1.1 : h < 3.2 ? 0 : h - 1.3), top = inside ? 0 : .85; const [p, q] = s > 0 ? [Bq, A] : [A, Bq]; deck.wall(p[0], p[2], q[0], q[2], lo(q[1]), q[1] + top, K.conc, 0, 0, 0, 0, p[1] + top, lo(p[1])); if (!inside) deck.wall(q[0], q[2], p[0], p[2], p[1], p[1] + top, K.conc, 0, 0, 0, 0, q[1] + top, q[1]); }
+        const mid = P((t0 + t1) / 2, 0); if (mid[1] > (r.br ? .9 : 4.2)) { const uq = [P(t0, -w), P(t1, -w), P(t1, w), P(t0, w)].map((v) => [v[0], v[1] - 1.3, v[2]]); // underside
+          for (const [p, q, s] of [[uq[0], uq[1], uq[2]], [uq[0], uq[2], uq[3]]]) for (const v of (q[0] - p[0]) * (s[2] - p[2]) - (q[2] - p[2]) * (s[0] - p[0]) > 0 ? [p, q, s] : [p, s, q]) deck.v(v[0], v[1], v[2], 0, -1, 0, r.br ? K.under : K.conc, -100, v[0] * dx + v[2] * dz);
           let ok = true; map.segs.near(mid[0], mid[2], 2, (q) => { if (q.r === r || q.ha > mid[1] - 2) return; const t = clamp((mid[0] - q.ax) * q.dx + (mid[2] - q.az) * q.dz, 0, q.len); if (Math.hypot(mid[0] - q.ax - t * q.dx, mid[2] - q.az - t * q.dz) < q.hw + 1) ok = false; });
-          if (ok) { const s = .7, c = [[-s, -s], [s, -s], [s, s], [-s, s]]; for (let k = 0; k < 4; k++) { const A = c[k], B = c[(k + 1) % 4]; deck.wall(mid[0] + A[0], mid[2] + A[1], mid[0] + B[0], mid[2] + B[1], 0, mid[1] - 1.2, K.conc); } } }
+          if (ok && r.br && map.isWater(mid[0], mid[2])) { const W4 = (s0, s1, o0, o1) => [[s0, o0], [s1, o0], [s1, o1], [s0, o1]].map(([s, o]) => [mid[0] + dx * s - dz * o, mid[2] + dz * s + dx * o]); prism(low, W4(-.9, .9, -w * .86, w * .86), mid[1] - 2.2, mid[1] - 1.15, K.conc); for (const o of w > 6 ? [-w * .6, 0, w * .6] : [-w * .5, w * .5]) prism(low, W4(-.75, .75, o - .75, o + .75), -3, mid[1] - 2.2, K.conc); } else if (ok) { const s = .7, c = [[-s, -s], [s, -s], [s, s], [-s, s]]; for (let k = 0; k < 4; k++) { const A = c[k], B = c[(k + 1) % 4]; deck.wall(mid[0] + A[0], mid[2] + A[1], mid[0] + B[0], mid[2] + B[1], 0, mid[1] - 1.2, K.conc); } } }
       } else {
         if (r.c === 6 && r.w === 4.8) { // parking aisle: paved apron, striped stalls, some of them taken
           strip(lot.along(NO), -8.4, 8.4, K.apron); for (let s = Math.ceil(t0 * L / 2.8) * 2.8; s < t1 * L; s += 2.8) for (const sd of [-1, 1]) { const q = P(s / L, sd * 5), e = P(s / L, sd * 7.6); if ((map.at(e[0], e[2]) & 7) || map.at(q[0], q[2]) & 5) continue; strip(mark, Math.min(sd * 2.6, sd * 7.4), Math.max(sd * 2.6, sd * 7.4), K.white, 0, s / L, (s + .1) / L); const m = P((s + 1.45) / L, sd * 5); if (s + 2.8 < t1 * L && R() < .42 && map.free(m[0], m[2], 1.2)) (g.userData.parked ||= []).push({ x: m[0], z: m[2], a: Math.atan2(-dz, dx) + (R() < .5 ? Math.PI : 0), k: R(), used: false }); }
@@ -158,7 +161,7 @@ export class World {
       }
       // paint, kept clear of junctions
       if (r.c === 6 && r.lanes !== 9) continue;
-      const nA = map.nodes.get(a[0] + ',' + a[1]), nB = map.nodes.get(b[0] + ',' + b[1]), ra = nA && (nA.deg > 2 || nA.sig) && r.c > 0 ? nA.r + 3.5 : 0, rb = nB && (nB.deg > 2 || nB.sig) && r.c > 0 ? nB.r + 3.5 : 0, s0 = Math.max(t0 * L, ra), s1 = Math.min(t1 * L, L - rb);
+      const nA = map.nodes.get(nodeKey(a[0], a[1])), nB = map.nodes.get(nodeKey(b[0], b[1])), ra = nA && (nA.deg > 2 || nA.sig) && r.c > 0 ? nA.r + 3.5 : 0, rb = nB && (nB.deg > 2 || nB.sig) && r.c > 0 ? nB.r + 3.5 : 0, s0 = Math.max(t0 * L, ra), s1 = Math.min(t1 * L, L - rb);
       const line = (o, k, wd = .13) => { if (s1 > s0) strip(MK, o - wd / 2, o + wd / 2, k, my, s0 / L, s1 / L); }, dash = (o, k) => { for (let s = Math.ceil(s0 / 10) * 10; s + 3 < s1; s += 10) strip(MK, o - .07, o + .07, k, my, s / L, (s + 3) / L); };
       if (r.lanes === 9) { dash(0, K.white); line(-w + 1.5, K.white, .6); line(w - 1.5, K.white, .6); continue; }
       const lw = (r.w - (r.c === 0 ? 2.5 : 1)) / r.lanes, off = -(r.lanes * lw) / 2;
@@ -170,13 +173,18 @@ export class World {
     const rails = []; for (const p of map.rail) for (let i = 0; i + 1 < p.length; i++) if (mine((p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2)) rails.push([p[i], p[i + 1]]);
     for (const [a, b] of rails) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L, S = (o0, o1, k, B) => B.quadUp([a[0] + nx * o0, 0, a[1] + nz * o0], [b[0] + nx * o0, 0, b[1] + nz * o0], [b[0] + nx * o1, 0, b[1] + nz * o1], [a[0] + nx * o1, 0, a[1] + nz * o1], k); S(-2, 2, K.dirt, lot.along([0, 0, 0, 0, 0, -100])); S(-.8, -.66, K.hwy, mark); S(.66, .8, K.hwy, mark); }
     // bridges: a slab you can see from the side, and a rail on each edge
-    { const F = (map.raster(ci, cj) || {}).field; if (F) for (const q of F.spans) { const { a, b, half, c } = q, L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 2 || !mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, e = 2.9, at = (s, o) => [a[0] + dx * s - dz * o, a[1] + dz * s + dx * o], W = (s0, s1, o0, o1) => [at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)], conc = C(0xbfb9ab), H = half + .1; prism(fac.shop, W(-e, L + e, -H, H), -.95, -.06, conc);
+    { const F = (map.raster(ci, cj) || {}).field; if (F) for (const q of F.spans) { const { a, b, half, c } = q, L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < (q.sea ? .5 : 2) || !mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, e = q.sea ? .15 : 2.9, at = (s, o) => [a[0] + dx * s - dz * o, a[1] + dz * s + dx * o], W = (s0, s1, o0, o1) => [at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)], conc = C(0xbfb9ab), H = half + .1; prism(fac.shop, W(-e, L + e, -H, H), -.95, -.06, conc); if (q.sea) { prism(low, W(-.1, L + .1, -H, H), -1, -.1, conc); if (L > 12) for (const o of H > 6 ? [-H * .7, 0, H * .7] : [-H * .6, H * .6]) prism(low, W(L / 2 - .55, L / 2 + .55, o - .55, o + .55), -3, -.9, conc); }
       for (const sd of [-1, 1]) { const o = at(L / 2, sd * (H + 1.1)); if (map.at(o[0], o[1]) & 2) continue; const s0 = sd * (H - .3), s1 = sd * H; if (c <= 4) { prism(fac.shop, W(-e, L + e, s0, s1), -.2, .5, conc); prism(fac.shop, W(-e, L + e, sd * (H - .36), sd * (H + .06)), .82, .98, C(0xd2ccbe)); for (let s = -e + .4; s < L + e; s += 2.2) prism(fac.shop, W(s, s + .34, s0, s1), .5, .82, conc); } else { prism(fac.shop, W(-e, L + e, s0, s1), -.2, .18, conc); for (const y of [.55, .98]) prism(plain, W(-e, L + e, sd * (H - .19), sd * (H - .12)), y, y + .07, C(0x9aa3a6)); for (let s = -e; s <= L + e + .01; s += (L + 2 * e) / Math.max(1, Math.round((L + 2 * e) / 2.4))) prism(plain, W(s - .04, s + .04, sd * (H - .2), sd * (H - .11)), .1, 1.05, C(0x9aa3a6)); }
         if (!(map.banks ||= new Set()).has(ci + ',' + cj + ',' + a[0] + sd)) { map.banks.add(ci + ',' + cj + ',' + a[0] + sd); const p0 = at(-e, s1), p1 = at(L + e, s1); map.walls.add(p0[0], p0[1], p1[0], p1[1], { ax: p0[0], az: p0[1], bx: p1[0], bz: p1[1], h: 1.45, two: true }); } } } }
+    // private docks and fishing piers
+    for (const p of map.piers) for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1]; if (!mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, W = (s0, s1, o0, o1) => [[s0, o0], [s1, o0], [s1, o1], [s0, o1]].map(([s, o]) => [a[0] + dx * s - dz * o, a[1] + dz * s + dx * o]); prism(low, W(-.4, L + .4, -1.1, 1.1), -.22, .02, K.dock); for (let s = 1; s < L; s += 4.5) for (const o of [-1.05, 1.05]) prism(low, W(s - .13, s + .13, o - .13, o + .13), -3, .75, C(0x6f6152)); }
+    // Metrorail and Metromover guideways on their columns
+    for (const { k, p } of map.guide) for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1]; if (!mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .3) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, y = k ? 7.6 : 8.4, hw = k ? 1.6 : 2.1, W = (s0, s1, o0, o1) => [[s0, o0], [s1, o0], [s1, o1], [s0, o1]].map(([s, o]) => [a[0] + dx * s - dz * o, a[1] + dz * s + dx * o]); prism(plain, W(-.2, L + .2, -hw, hw), y - 1.1, y, K.conc); for (const o of [-hw, hw - .25]) prism(plain, W(-.2, L + .2, o, o + .25), y, y + .75, K.conc); for (const o of [-.8, .62]) prism(plain, W(0, L, o, o + .18), y, y + .16, C(0x55565a));
+      const n = Math.round(L / 26), at = n ? Array.from({ length: n }, (_, q) => (q + .5) * L / n) : L > 11 ? [L / 2] : []; for (const s of at) { const c = [a[0] + dx * s, a[1] + dz * s]; if (map.at(c[0], c[1]) & 3) continue; prism(plain, W(s - .7, s + .7, -hw * .95, hw * .95), y - 2, y - 1.1, K.conc); prism(plain, W(s - .75, s + .75, -.75, .75), 0, y - 2, K.conc); cols.push([c[0], c[1], .85]); } }
     // buildings, on paved lots where there is business
     const bs = []; map.blds.near(x0 + CHUNK / 2, z0 + CHUNK / 2, CHUNK / 2, (b) => { if (mine(b.cx, b.cz)) bs.push(b); });
     for (const b of bs) {
-      const P = b.p, h0 = hash(b.cx, b.cz), h1 = hash(b.cz, b.cx + 3), pick = (a) => a[Math.floor(h0 * a.length)], n = P.length; if (b.skip) continue;
+      const P = b.p, h0 = hash(b.cx, b.cz), h1 = hash(b.cz, b.cx + 3), pick = (a) => a[Math.floor(h0 * a.length)], n = P.length; if (b.skip) continue; if (b.tower) { const o = obb(P), e = 9, W = (s, t) => [s * o.ux - t * o.uz, 0, s * o.uz + t * o.ux]; land.quadUp(W(o.a0 - e, o.b0 - e), W(o.a1 + e, o.b0 - e), W(o.a1 + e, o.b1 + e), W(o.a0 - e, o.b1 + e), K.apron); continue; }
       if ((b.ty === 1 || b.ty === 2 || b.ty === 3) && areaOf(P) > 150 && !b.vicky) { const o = obb(P), e = b.ty === 1 ? 7 : 15, W = (s, t) => [s * o.ux - t * o.uz, 0, s * o.uz + t * o.ux]; land.quadUp(W(o.a0 - e, o.b0 - e), W(o.a1 + e, o.b0 - e), W(o.a1 + e, o.b1 + e), W(o.a0 - e, o.b1 + e), K.apron); }
       const S = styleOf(b); if (b.ty === 6) { S.wall = C([0xf1e6cf, 0xeadbc0, 0xf4efe2][Math.floor(hash(b.school.p[0][0], 1) * 3)]); S.band = 0; S.clad = 0; S.acc = b.school.acc; S.seed = hash(b.school.p[0][0], 7); } if (b.big) { S.band = 1 + Math.floor(S.h(50) * 2); } if (b.vicky) { S.wall = C(0xf4f1ea); S.trim = C(0xf4f1ea); S.clad = 0; S.band = 0; S.acc = 0; } const c = S.wall;
       if (b.ty === 4) { const y = b.h; plain.poly(P, y, K.white); { const under = new Buf(); under.poly(P, y - .7, K.white); for (let q = 0; q < under.p.length; q += 9) for (const o of [0, 6, 3]) plain.v(under.p[q + o], under.p[q + o + 1], under.p[q + o + 2], 0, -1, 0, C(0xf4f4ee)); const o = obb(P); if (o && o.A < 1500) for (let s = o.a0 + 2.5; s < o.a1 - 1; s += 4.5) for (let t = o.b0 + 2; t < o.b1 - 1; t += 4.5) { const X = s * o.ux - t * o.uz, Z = s * o.uz + t * o.ux; if (inPoly(X, Z, P)) (g.userData.cans ||= []).push([X, Z, y - .74]); } } for (let i = 0; i < n; i++) { const a = P[i], q = P[(i + 1) % n]; plain.wall(a[0], a[1], q[0], q[1], y - .7, y, C(0xc8344a)); plain.wall(q[0], q[1], a[0], a[1], y - .7, y, K.white); plain.wall(a[0], a[1], a[0] + .3, a[1] + .3, 0, y, K.conc); plain.wall(a[0] + .3, a[1] + .3, a[0], a[1], 0, y, K.conc); } continue; }
@@ -206,13 +214,14 @@ export class World {
     // trees
     const T = { royal: [], coco: [], sabal: [], shade: [], flamb: [] }, plant = (x, z, big) => { if (!map.free(x, z, 1.4) || (g.userData.parked || []).some((k) => Math.abs(k.x - x) < 4 && Math.abs(k.z - z) < 4)) return; const q = R(), k = big ? 'royal' : q < .2 ? 'royal' : q < .45 ? 'coco' : q < .68 ? 'sabal' : q < .96 ? 'shade' : 'flamb'; T[k].push([x, z, R() * 6.28, .75 + R() * .5]); };
     for (const [r, i, t0, t1] of u.segs) if (r.c >= 1 && r.c <= 5 && !r.h) { const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, st = r.c === 5 ? 21 : 15; for (let s = t0 * L + R() * st; s < t1 * L; s += st * (.7 + R() * .7)) for (const sd of [-1, 1]) if (R() < .62) { const o = sd * (r.w / 2 + 3.6 + R() * (r.c === 5 ? 3 : 1)); plant(a[0] + dx * s - dz * o, a[1] + dz * s + dx * o, r.c <= 3); } }
-    for (const v of things) if (v.t === 'land' && v.o.k === 0) { const p = v.o.p; let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (const q of p) { ax = Math.min(ax, q[0]); bx = Math.max(bx, q[0]); az = Math.min(az, q[1]); bz = Math.max(bz, q[1]); } ax = Math.max(ax, x0); az = Math.max(az, z0); bx = Math.min(bx, x0 + CHUNK); bz = Math.min(bz, z0 + CHUNK); for (let k = 0; k < Math.min(90, (bx - ax) * (bz - az) / 420); k++) { const x = ax + R() * (bx - ax), z = az + R() * (bz - az); if (inPoly(x, z, p)) plant(x, z); } }
+    for (const v of things) if (v.t === 'land' && v.o.k === 0 || (v.t === 'land' && v.o.k === 6)) { const p = v.o.p; let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (const q of p) { ax = Math.min(ax, q[0]); bx = Math.max(bx, q[0]); az = Math.min(az, q[1]); bz = Math.max(bz, q[1]); } ax = Math.max(ax, x0); az = Math.max(az, z0); bx = Math.min(bx, x0 + CHUNK); bz = Math.min(bz, z0 + CHUNK); for (let k = 0; k < Math.min(90, (bx - ax) * (bz - az) / 420); k++) { const x = ax + R() * (bx - ax), z = az + R() * (bz - az); if (inPoly(x, z, p)) plant(x, z); } }
+    bay(map, g, ci, cj, (map.raster(ci, cj) || {}).field, R); beach(map, g, { ci, cj, F: (map.raster(ci, cj) || {}).field, group: props, R, posts: cols, plant: (k, x, z) => { if (map.free(x, z, 1.4)) T[k].push([x, z, R() * 6.28, .85 + R() * .5]); } });
     const inst = (geo, mat, list, sh, fn) => { if (!list.length) return; const m = new THREE.InstancedMesh(geo, mat, list.length), d = this.dummy; list.forEach((q, i) => { d.position.set(q[0], 0, q[1]); d.rotation.set(0, q[2] || 0, 0); d.scale.setScalar(q[3] || 1); if (fn) fn(d, q); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.castShadow = sh; m.computeBoundingSphere(); g.add(m); return m; };
     g.userData.lod = []; const grow = (k, list) => { // near and far versions share their placement
       if (k === 'shade') { SHADE.forEach((s, i) => grow(s, list.filter((q, n) => n % 3 === i))); return; } if (!list.length) return;
       const far = inst(TREES[k][1], farMat, list, false); far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((q) => { const h = hash(q[0], q[1]), l = .82 + h * .36; return [l * (.92 + hash(q[1], q[0]) * .2), l, l * .92]; })), 3); g.userData.lod.push([k, far]); this.grove.dirty = true; };
     for (const k in T) grow(k, T[k]);
-    const poles = u.poles.filter((q) => (q.ok ??= !(map.at(q.x, q.z) & 7))); inst(this.geo.pole, vmat, poles.map((q) => [q.x, q.z, q.a]), true);
+    const poles = u.poles.filter((q) => { if (q.last) q.last.ok ??= !(map.at(q.last.x, q.last.z) & 7); return (q.ok ??= !(map.at(q.x, q.z) & 7)); }); inst(this.geo.pole, vmat, poles.map((q) => [q.x, q.z, q.a]), true);
     const W = []; for (const q of poles) if (q.last && q.last.ok && Math.hypot(q.x - q.last.x, q.z - q.last.z) < 60) for (const [o, y, sag] of [[-1.1, 9.98, .7], [0, 9.98, .7], [1.1, 9.98, .7], [.2, 7.3, .9]]) { const e = (p, s) => [p.x + Math.cos(p.a) * o * s, p.z - Math.sin(p.a) * o * s], A = e(q.last, 1), B = e(q, 1); for (let k = 0; k < 6; k++) for (const t of [k / 6, (k + 1) / 6]) W.push(A[0] + (B[0] - A[0]) * t, y - 4 * sag * t * (1 - t), A[1] + (B[1] - A[1]) * t); }
     if (W.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(W), 3)); g.add(new THREE.LineSegments(wg, M.wire)); }
     const lamps = u.lamps.filter((q) => !(map.at(q[0], q[1]) & 7)); inst(this.geo.lamp, vmat, lamps, false); inst(this.lampHeads, M.bulb, lamps, false, (d, q) => { d.position.set(q[0] + Math.sin(q[2]) * 2.4, 8.32, q[1] + Math.cos(q[2]) * 2.4); });
@@ -227,6 +236,7 @@ export class World {
     for (const p of signed) { const s = p.sign, e = sheet.at.get(p.name), w = clamp(s.len * .8, 3.6, 11), h = w * .1875, top = s.up || (() => { let t = s.h; map.blds.near(s.x - s.nx, s.z - s.nz, .5, (b) => { if (inPoly(s.x - s.nx, s.z - s.nz, b.p)) t = b.h; }); return t; })(), y = clamp(top - h - .45, 2.5, 7), tx = -s.nz, tz = s.nx, cx = s.x + s.nx * .16, cz = s.z + s.nz * .16; sb.wall(cx - tx * w / 2, cz - tz * w / 2, cx + tx * w / 2, cz + tz * w / 2, y, y + h, one, e[2], e[0], e[1], e[3]);
       if (['restaurant', 'cafe', 'bakery', 'fast_food'].includes(p.kind)) { const A = C(0xc8344a); for (let k = 0; k < 6; k++) { const a = -1.8 + k * .6, q = (o, d, y) => [cx + tx * o + s.nx * d, y, cz + tz * o + s.nz * d]; plain.quadUp(q(a, 0, 2.5), q(a + .6, 0, 2.5), q(a + .6, 1.3, 2.05), q(a, 1.3, 2.05), k % 2 ? K.white : A); } } }
     if (sheet) { g.add(sb.mesh(sheet.m)); g.userData.sheet = sheet.m; }
+    { const q = low.mesh(M.plain); if (q) { const lg = new THREE.Group(); lg.renderOrder = 1; q.castShadow = q.receiveShadow = true; lg.add(q); g.add(lg); } }
     const add = (b, m, o, cast, recv) => { const q = b.mesh(m, o); if (q) { q.castShadow = cast; q.receiveShadow = recv; g.add(q); } };
     const aer = (g.userData.aer = aerialUniforms(ci, cj)), mats = (g.userData.mats = [aerialMat(aer, 'ground', noiseTex), aerialMat(aer, 'flat', noiseTex), aerialMat(aer, 'tile', noiseTex, M.tile.map)]), sheetG = new Buf(); paveMask(aer, map, ci, cj); sheetG.quadUp([x0, 0, z0], [x0 + CHUNK, 0, z0], [x0 + CHUNK, 0, z0 + CHUNK], [x0, 0, z0 + CHUNK], K.grass);
     const gm = sheetG.mesh(mats[0], 2.5); gm.receiveShadow = true; gm.visible = false; g.add(gm); g.userData.photo = gm;
@@ -242,7 +252,7 @@ export class World {
     return g;
   }
   // Building tiles come 4 x 4 to a file; hand back something shaped like a fetch response for the one that was asked for.
-  tilePack(k) { const [i, j] = k.split('_').map(Number), K = `${Math.floor(i / 4)}_${Math.floor(j / 4)}`, m = (this.packs ||= new Map()); let p = m.get(K); if (!p) { p = fetch(`data/pack/b_${K}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); p.catch(() => m.delete(K)); m.set(K, p); if (m.size > 9) m.delete(m.keys().next().value); } return p.then((d) => ({ ok: !!d[k], status: 404, json: () => d[k] })); }
+  tilePack(k) { const [i, j] = k.split('_').map(Number), K = `${Math.floor(i / 4)}_${Math.floor(j / 4)}`, m = (this.packs ||= new Map()); let p = m.get(K); if (!p) { p = fetch(`data/pack/b_${K}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); p.catch(() => m.delete(K)); m.set(K, p); if (m.size > 5) m.delete(m.keys().next().value); } return p.then((d) => ({ ok: !!d[k], status: 404, json: () => d[k] })); }
   loadTile(k) { if (this.loading.has(k) || this.map.tiles.has(k)) return; this.loading.add(k); return this.tilePack(k).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.json(); }).then((d) => { this.map.addTile(k, d); this.landmarks.claim?.(this.map.tiles.get(k)); }).catch((e) => console.warn('tile', e)).finally(() => this.loading.delete(k)); }
   // Keep the chunks around (x,z) built; at most `budget` new ones per call.
   update(x, z, radius, budget = 1) {
@@ -250,8 +260,9 @@ export class World {
     for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const dx = Math.max(i * CHUNK - x, 0, x - (i + 1) * CHUNK), dz = Math.max(j * CHUNK - z, 0, z - (j + 1) * CHUNK), d = Math.hypot(dx, dz); if (d < radius) want.push([d, i, j]); }
     want.sort((a, b) => a[0] - b[0]); let missing = 0;
     for (const [, i, j] of want) { const k = i * 4096 + j; if (this.chunks.has(k)) continue; missing++; const X = i * CHUNK, Z = j * CHUNK, keys = this.map.tileKeys(X - 60, Z - 60, X + CHUNK + 60, Z + CHUNK + 60).filter((t) => !this.map.tiles.has(t)); if (keys.length) { if (this.loading.size < 6) keys.forEach((t) => this.loadTile(t)); continue; } if (budget-- <= 0) continue; const g = this.build(i, j); g.userData.c = [i, j]; this.chunks.set(k, g); this.scene.add(g); missing--; }
-    for (const [k, g] of this.chunks) { const [i, j] = g.userData.c, d = Math.hypot((i + .5) * CHUNK - x, (j + .5) * CHUNK - z); if (d > radius + CHUNK * 2) { this.scene.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry) o.geometry.dispose(); }); freeAerial(g.userData.aer); g.userData.canal?.userData.free(); g.userData.props.userData.own?.forEach((o) => o.dispose()); g.userData.mats.forEach((m) => m.dispose()); const q = g.userData.sheet; this.signMats.delete(g.userData.props.userData.lit); if (q) { this.signMats.delete(q); q.map.dispose(); q.dispose(); } for (const p of g.userData.parked || []) p.used = true; this.map.posts.delete(k); this.chunks.delete(k); } }
+    for (const [k, g] of this.chunks) { const [i, j] = g.userData.c, d = Math.hypot((i + .5) * CHUNK - x, (j + .5) * CHUNK - z); if (d > radius + CHUNK * 2) { this.scene.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); }); freeAerial(g.userData.aer); g.userData.canal?.userData.free(); g.userData.props.userData.own?.forEach((o) => o.dispose()); g.userData.mats.forEach((m) => m.dispose()); const q = g.userData.sheet; this.signMats.delete(g.userData.props.userData.lit); if (q) { this.signMats.delete(q); q.map.dispose(); q.dispose(); } for (const p of g.userData.parked || []) p.used = true; this.map.posts.delete(k); this.chunks.delete(k); } }
     for (const g of this.chunks.values()) { const [i, j] = g.userData.c; g.userData.props.visible = Math.hypot(Math.max(i * CHUNK - x, 0, x - (i + 1) * CHUNK), Math.max(j * CHUNK - z, 0, z - (j + 1) * CHUNK)) < 160; }
+    if (!missing && (this.sweep = (this.sweep || 0) + 1) > 240) { this.sweep = 0; const m = this.map; for (const k of m.rasters.keys()) { const i = Math.round(k / 4096), j = k - i * 4096; if (!this.chunks.has(k) && Math.hypot((i + .5) * CHUNK - x, (j + .5) * CHUNK - z) > radius + 1700) m.rasters.delete(k); } for (const k of [...m.tiles.keys()]) { const [i, j] = k.split('_').map(Number); if (Math.hypot((i + .5) * 1024 - x, (j + .5) * 1024 - z) > radius + 3200) m.dropTile(k); } }
     this.grove.update(this.chunks.values(), x, z);
     aerialTick(this.chunks.values(), x, z); for (const g of this.chunks.values()) g.userData.photo.visible = g.userData.aer.uHas.value > 0;
     return want.length ? 1 - missing / want.length : 1;

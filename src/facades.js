@@ -7,9 +7,13 @@ export const brandOf = (n) => { const b = BRANDS.find((q) => q[0].test(n)); retu
 export const ACCENTS = [0xf6f3ea, 0xb5543a, 0x2f6f78, 0x7a5a42, 0xd8a23a, 0x3d5a80, 0x8f3b46, 0x4f7a5a, 0xe38b5a, 0x54585c, 0xc9b79a, 0x86a9a0].map(C);
 const HOUSE = [0xf3e4c8, 0xf2cfae, 0xeea98a, 0xf3d98a, 0xf7f3ea, 0xd9c7aa, 0xb9d6c4, 0xa9cbe0, 0xe7a9a0, 0xe5bf74, 0xc9c6bf, 0xd98a66, 0x9fc3bb, 0xf5ecd6, 0xc7b4cf, 0xe9e4da, 0xcf7f6d, 0xa9a59c, 0xf0c24f, 0x8fb4c9].map(C);
 const APT = [0xf0dcb8, 0xe3a887, 0xf4ead6, 0xd8c3a0, 0xc9d8d2, 0xe9c77d, 0xd9d6cf, 0xc98f74, 0xb7c9d6, 0xefe6d8].map(C), SHOP = [0xf2ead8, 0xe0b98c, 0xe3e2da, 0xd9a07e, 0xc9d3cc, 0xefd9a2, 0xcfc4b4, 0xf4f1ea, 0xb9a48c].map(C), WARE = [0xeeece5, 0xd0d6d6, 0xe8dfcb, 0xb9c8d2, 0xd8cdbb, 0xc3c9bd, 0xf3f1ea].map(C);
+const DECO = [0xf7cdc4, 0xbfe3dd, 0xf9e8bf, 0xf8f4ea, 0xcbd9ef, 0xf5bfcb, 0xd6ecca, 0xfdf7ee, 0xf3d9b1].map(C), MURAL = [0xe8517f, 0x35aaa4, 0xf0b23a, 0x6a4ea6, 0xec7440, 0x3a78b8, 0x2a2b31, 0x8bbf4d, 0xf2efe6].map(C);
 export function styleOf(b) {
   const h = (n) => hash(b.cx * .37 + n * 5.31, b.cz * .53 - n * 2.17), pick = (a, n) => a[Math.floor(h(n) * a.length)], pal = b.ty === 1 ? APT : b.ty === 3 ? WARE : b.ty === 2 ? SHOP : HOUSE, r = h(3); let clad = 0;
   if (b.ty === 0) clad = r < .1 ? 1 : r < .24 ? 2 : r < .3 ? 4 : r > .95 ? 13 : 0; else if (b.ty === 1) clad = r < .14 ? 2 : r < .24 ? 1 : 0; else if (b.ty === 2) clad = r < .18 ? 2 : r < .32 ? 1 : r < .42 ? 4 : r > .93 ? 11 : 0;
+  if (Math.abs(b.cx - 933) < 40 && Math.abs(b.cz - 16572) < 40 && b.h > 20) return { h, wall: C(0xf2dfc4), seed: h(2), clad: 0, acc: 1, band: 1, trim: C(0xf6ead0), roof: .3, sv: null }; // the Biltmore
+  if (b.cx > 14700 && b.cx < 16500 && b.cz > 9300 && b.cz < 14700 && b.ty < 3) return { h, wall: pick(DECO, 1), seed: h(2), clad: 0, acc: [3, 8, 11, 7, 4][Math.floor(h(4) * 5)], band: 1 + Math.floor(h(5) * 3), trim: C(0xfbf8f0), roof: .95, sv: null }; // South Beach
+  if (b.cx > 8250 && b.cx < 9500 && b.cz > 9100 && b.cz < 10700 && (b.ty === 2 || b.ty === 3)) return { h, wall: pick(MURAL, 1), seed: h(2), clad: 0, acc: Math.floor(h(4) * ACCENTS.length), band: 1 + Math.floor(h(5) * 3), trim: C(0x22252a), roof: h(8), sv: null, mural: true }; // Wynwood
   return { h, wall: pick(pal, 1), seed: h(2), clad, acc: Math.floor(h(4) * ACCENTS.length), band: Math.floor(h(5) * 4), trim: h(6) < .6 ? C(0xf4f1e8) : h(6) < .8 ? C(0x5a4334) : ACCENTS[Math.floor(h(7) * 12)], roof: h(8), sv: null };
 }
 const area = (P) => { let s = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) s += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return s; };

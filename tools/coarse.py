@@ -7,8 +7,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); C = sys.argv[1]; os.makedirs(
 LAT0, LON0 = (25.803+25.978)/2, (-80.390-80.185)/2; KX, KY = 111320*math.cos(math.radians(LAT0)), 110774; Z, N, S = 16, 2**16, 256
 mx = lambda lon: (lon+180)/360*N
 my = lambda lat: (1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*N
-hx, hz = (v/10 for v in json.load(open(HERE + '/../data/city.json'))['half'])
-i0, i1, j0, j1 = math.floor(-hx/512), math.floor((hx-1)/512), math.floor(-hz/512), math.floor((hz-1)/512)
+x0, z0, x1, z1 = (v/10 for v in json.load(open(HERE + '/../data/city.json'))['bounds'])
+i0, i1, j0, j1 = math.floor(x0/512), math.floor((x1-1)/512), math.floor(z0/512), math.floor((z1-1)/512)
 def tile(x, y):
     f = f'{C}/{x}_{y}.jpg'
     if not os.path.exists(f):

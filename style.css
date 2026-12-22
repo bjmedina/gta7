@@ -29,7 +29,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--sun); outline-o
 #job { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); font-size: 22px; font-weight: 800; text-align: center; white-space: pre-line; }
 #prompt { position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%); background: var(--ink); padding: 8px 16px; border-radius: 6px; font-size: 19px; text-shadow: none; white-space: nowrap; } #prompt:empty { display: none; }
 kbd { font: 800 .92em Saira, sans-serif; background: var(--cream); color: var(--ink); padding: 0 7px; border-radius: 4px; text-shadow: none; }
-#toast { position: absolute; left: 22px; top: 18px; max-width: 360px; font-size: 20px; transition: opacity .4s; } #radio { position: absolute; left: 50%; top: 88px; transform: translateX(-50%); font: 400 24px Bungee, sans-serif; opacity: 0; transition: opacity .5s; }
+#toast { position: absolute; left: 22px; top: 18px; max-width: 360px; font-size: 20px; transition: opacity .4s; } #radio { position: absolute; left: 50%; top: 88px; transform: translateX(-50%); font: 400 24px/1.15 Bungee, sans-serif; text-align: center; width: max-content; max-width: min(560px, 86vw); opacity: 0; transition: opacity .5s; }
 #bubbles span { position: absolute; left: 0; top: 0; background: var(--cream); color: var(--ink); font-size: 16px; font-weight: 800; padding: 3px 10px; border-radius: 10px; text-shadow: none; white-space: nowrap; }
 #help { position: absolute; left: 225px; bottom: 56px; font-size: 15px; max-width: 380px; line-height: 1.75; }
 #big { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(20,12,30,.55); pointer-events: none; } #big b { font: 400 clamp(54px, 12vw, 150px)/1 Bungee, sans-serif; color: var(--red); text-shadow: 0 .05em 0 var(--ink); } #big span { font-size: 24px; }
@@ -53,3 +53,5 @@ kbd { font: 800 .92em Saira, sans-serif; background: var(--cream); color: var(--
 #mapDrop { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); font: 800 19px Saira, sans-serif; padding: 13px 24px; border: 0; border-radius: 6px; background: var(--sun); color: var(--ink); cursor: pointer; }
 @media (max-width: 760px) { #spotmap { left: 0; width: 100%; height: 42%; } #panel { width: 100%; top: 42%; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); gap: 10px; } #panel h2 { font-size: 21px; } #spots button { padding: 7px 12px; } #spots button b { font-size: 17px; } #chosen { padding-top: 10px; } #chosen b { font-size: 18px; } #go button { padding: 12px 14px; font-size: 17px; } #mapView p { display: none; } }
 .picking #menu { display: none; }
+#touch button:nth-of-type(6) { bottom: 234px; right: 108px; }
+@media (max-width: 760px) { #radio { top: 36%; font-size: 18px; } }

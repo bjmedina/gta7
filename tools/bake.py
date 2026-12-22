@@ -3,19 +3,24 @@
 
 usage: python3 tools/bake.py rawdir data
 Writes data/city.json (streets, water, names) and data/b/<i>_<j>.json (buildings, 1024 m tiles).
-Coordinates are decimetres: x east, y south (three.js z), origin at the bbox centre.
+Coordinates are decimetres: x east, y south (three.js z). The origin is fixed at the centre of the first,
+smaller map, because every hand-placed thing in the game is measured from it. Needs shapely for the coastline.
 """
 import glob, json, math, os, sys, heapq, collections, re
+from shapely.geometry import LineString, Polygon, Point, box
+from shapely.ops import polygonize, unary_union
+from shapely.strtree import STRtree
+from shapely.prepared import prep
 
 raw_dir, out_dir = sys.argv[1:3]
-S, W, N, E = 25.803, -80.390, 25.978, -80.185
-LAT0, LON0 = (S + N) / 2, (W + E) / 2
+S, W, N, E = 25.635, -80.390, 25.978, -80.115
+LAT0, LON0 = (25.803 + 25.978) / 2, (-80.390 - 80.185) / 2
 KX, KY = 111320 * math.cos(math.radians(LAT0)), 110774
 def pt(lat, lon): return (round((lon - LON0) * KX * 10), round((LAT0 - lat) * KY * 10))
-HX, HY = pt(S, E)
-def inside(p, m=600): return abs(p[0]) <= HX + m and abs(p[1]) <= HY + m
+(X0, Y0), (X1, Y1) = pt(N, W), pt(S, E)
+def inside(p, m=600): return X0 - m <= p[0] <= X1 + m and Y0 - m <= p[1] <= Y1 + m
 els, got = [], set()
-for f in sorted(glob.glob(raw_dir + '/t*.json')):
+for f in [f for k in 'tsex' for f in sorted(glob.glob(f'{raw_dir}/{k}[0-9_]*.json'))]:
     for e in json.load(open(f))['elements']:
         if (e['type'], e['id']) not in got: got.add((e['type'], e['id'])); els.append(e)
 
@@ -51,7 +56,7 @@ def clean(p):
                 q.pop(i); ch = True; break
     return q
 def clip(poly, m=500):
-    for ax, lim, sg in ((0, HX+m, 1), (0, -HX-m, -1), (1, HY+m, 1), (1, -HY-m, -1)):
+    for ax, lim, sg in ((0, X1+m, 1), (0, X0-m, -1), (1, Y1+m, 1), (1, Y0-m, -1)):
         out = []
         for i in range(len(poly)):
             a, b = poly[i-1], poly[i]
@@ -70,6 +75,32 @@ def enc(p):
 def num(s):
     m = re.match(r'\s*([\d.]+)', s or '')
     return float(m.group(1)) if m else None
+
+# ---------- the sea: coastline ways cut the map into faces; water is on the right of a coastline
+coast = [LineString([(x/10, y/10) for x, y in geom(e)]) for e in els if e['type'] == 'way' and e.get('tags', {}).get('natural') == 'coastline']
+frame = box(X0/10-60, Y0/10-60, X1/10+60, Y1/10+60)
+faces = list(polygonize(unary_union([l.intersection(frame) for l in coast] + [frame.exterior]))); tree = STRtree(faces); vote = collections.Counter()
+for l in coast:
+    p = list(l.coords)
+    for a, q in list(zip(p, p[1:]))[::3]:
+        L = math.dist(a, q)
+        if L < 1: continue
+        for sg in (1, -1):
+            for i in tree.query(Point((a[0]+q[0])/2 - (q[1]-a[1])/L*sg*.4, (a[1]+q[1])/2 + (q[0]-a[0])/L*sg*.4), predicate='within'): vote[int(i)] += sg
+sea = unary_union([f for i, f in enumerate(faces) if vote[i] > 0]); insea = prep(sea)
+east = [f for f in faces if vote[faces.index(f)] > 0 and f.bounds[2] > X1/10+50]  # open ocean carries on past the edge of the map
+if east: sea = unary_union([sea, box(X1/10+50, Y0/10-3000, X1/10+3200, Y1/10+3200)])
+def cells(g, x0, y0, x1, y1, out):
+    c = g.intersection(box(x0-4, y0-4, x1+4, y1+4))
+    for q in getattr(c, 'geoms', [c]):
+        if q.geom_type != 'Polygon' or q.area < 30: continue
+        if q.interiors and x1-x0 > 40:
+            mx, my = (x0+x1)/2, (y0+y1)/2
+            for b in ((x0, y0, mx, my), (mx, y0, x1, my), (x0, my, mx, y1), (mx, my, x1, y1)): cells(q, *b, out)
+        else: out.append(clean([(round(x*10), round(y*10)) for x, y in q.simplify(.4).exterior.coords]))
+seas = []; bx = sea.bounds
+for gx in range(int(bx[0]//1024), int(bx[2]//1024)+1):
+    for gy in range(int(bx[1]//1024), int(bx[3]//1024)+1): cells(sea, gx*1024, gy*1024, gx*1024+1024, gy*1024+1024, seas)
 
 # ---------- roads
 W_ = dict(motorway=3.7, trunk=3.6, primary=3.5, secondary=3.4, tertiary=3.4)
@@ -109,12 +140,17 @@ for e in els:
     roads.append(dict(ids=list(ids), c=7 if link else CLS.index(base), w=wd, l=lanes, one=one, n=name_id(t.get('name')),
                       br=br, layer=int(num(t.get('layer')) or (1 if br else 0)), tun=t.get('tunnel') == 'yes'))
 
+# bridges over open water: the big causeways climb, the small ones stay level
+def oversea(r):
+    p = [xy[i] for i in r['ids']]; m = [((a[0]+b[0])/20, (a[1]+b[1])/20) for a, b in zip(p, p[1:])]
+    return sum(insea.contains(Point(q)) for q in m) * 2 > len(m)
+for r in roads: r['sea'] = r['br'] and r['c'] != 6 and oversea(r)
 # subdivide long segments of roads that may ramp
 for r in roads:
-    if r['c'] in (5, 6): continue
+    if r['c'] in (5, 6) and not r['sea']: continue
     out = [r['ids'][0]]
     for a, b in zip(r['ids'], r['ids'][1:]):
-        pa, pb = xy[a], xy[b]; n = int(math.dist(pa, pb) // 300)
+        pa, pb = xy[a], xy[b]; n = int(math.dist(pa, pb) // (400 if r['sea'] else 300))
         for k in range(1, n+1):
             f = k/(n+1); xy[fake] = (round(pa[0]+f*(pb[0]-pa[0])), round(pa[1]+f*(pb[1]-pa[1])))
             out.append(fake); fake -= 1
@@ -147,7 +183,30 @@ for k, r in enumerate(roads):
                         if allw[j]['layer'] <= 0 and not allw[j].get('br'): pinned |= {c, d}
     if hit:
         for i in r['ids']: high[i] = max(high.get(i, 0), 6.5*min(3, max(1, r['layer'])))
-adj = collections.defaultdict(list); 
+sadj = collections.defaultdict(list); sc = {}
+for r in roads:
+    if r['sea']:
+        for a, b in zip(r['ids'], r['ids'][1:]): d = math.dist(xy[a], xy[b])/10; sadj[a].append((b, d)); sadj[b].append((a, d)); sc[a] = min(sc.get(a, 9), r['c']); sc[b] = min(sc.get(b, 9), r['c'])
+land_end = {i for r in roads if not r['sea'] and r['c'] != 6 for i in r['ids'] if i in sadj}
+dist = {i: 0.0 for i in land_end}; pq = [(0.0, i) for i in land_end]; heapq.heapify(pq)
+while pq:
+    d, i = heapq.heappop(pq)
+    if d > dist[i]: continue
+    for j, L in sadj[i]:
+        if d + L < dist.get(j, 1e9): dist[j] = d + L; heapq.heappush(pq, (d + L, j))
+comp = {}
+for i in sadj:
+    if i in comp: continue
+    q, seen_ = [i], {i}
+    while q:
+        for j, _ in sadj[q.pop()]:
+            if j not in seen_: seen_.add(j); q.append(j)
+    half = max(dist.get(j, 0) for j in seen_); c = min(sc[j] for j in seen_)
+    top = 0 if c > 2 else 18 if half > 330 else 10 if half > 170 else 6 if half > 95 else 0
+    for j in seen_: comp[j] = top
+for i, top in comp.items():
+    if top and i in dist: high[i] = max(high.get(i, 0), min(top, dist[i] * .046))
+adj = collections.defaultdict(list)
 for r in roads:
     if r['c'] in (5, 6) or (r['c'] == 4 and not r['br']): 
         pinned |= {i for i in r['ids'] if i not in high}
@@ -179,11 +238,13 @@ for r in roads:
     def flush():
         if len(run) > 1:
             hs = [round(H.get(i, 0)*10) for i in run] if r['c'] != 6 else [0]
-            R.append([r['c'], round(r['w']*10), r['l'], int(r['one']), r['n'], enc([xy[i] for i in run]), hs if any(hs) else 0])
+            R.append([r['c'], round(r['w']*10), r['l'], int(r['one']), r['n'], enc([xy[i] for i in run]), hs if any(hs) else 0] + ([1] if r['sea'] else []))
     for i in r['ids']:
         if inside(xy[i]): run.append(i)
         else: flush(); run = []
     flush()
+guide = [[int(e['tags']['railway'] == 'monorail'), *enc([p for p in geom(e) if inside(p)])] for e in els if e['type'] == 'way' and e.get('tags', {}).get('railway') in ('subway', 'light_rail', 'monorail') and e['tags'].get('tunnel') != 'yes' and e['tags'].get('service') != 'yard' and sum(inside(p) for p in geom(e)) > 1]
+piers = [enc(geom(e)) for e in els if e['type'] == 'way' and e.get('tags', {}).get('man_made') == 'pier' and e['nodes'][0] != e['nodes'][-1] and all(inside(p) for p in geom(e))]
 rail = [enc([xy[i] for i in r['ids'] if inside(xy[i])]) for r in rails if sum(inside(xy[i]) for i in r['ids']) > 1]
 sig = []
 way_dir = {}
@@ -200,6 +261,7 @@ for e in els:
 B, land, water, canals, poi = [], [], [], [], []
 LK = dict(park=0, pitch=0, golf_course=0, playground=0, recreation_ground=0, grass=0, meadow=0, forest=0, greenfield=0,
           parking=1, industrial=2, commercial=2, retail=2, quarry=3, landfill=3, swimming_pool=4)
+NK = dict(beach=5, sand=5, wood=6, scrub=6, wetland=6)
 hn = 0
 for e in els:
     t = e.get('tags', {})
@@ -217,11 +279,17 @@ for e in els:
             a = abs(a); k = t['building']; h = num(t.get('height')); lv = num(t.get('building:levels'))
             if h: hn += 1
             if not h: h = lv*3.2 if lv else 3.6 if a < 450 else 7
-            h = max(2.6, min(h, 60))
+            h = max(2.6, min(h, 290))
             ty = 0 if k in ('house', 'detached', 'terrace', 'residential') else 1 if k == 'apartments' else 3 if k in ('warehouse', 'industrial') else 2 if k in ('commercial','retail','hospital','school','university','hotel','office') else 4 if k in ('roof','carport') else 5 if k == 'shed' else -1
             if ty < 0: ty = 0 if a < 420 and h < 9 else 1 if h > 9 and a < 2500 else 3 if a > 2200 else 2
             B.append((ty, round(h*10), p, a))
     elif e['type'] != 'node':
+        if t.get('natural') in NK:
+            for p in ps:
+                if len(p) > 3 and p[0] == p[-1]:
+                    p = clip(clean(p))
+                    if len(p) > 2 and abs(area(p)) > 60: land.append((NK[t['natural']], p))
+            continue
         k = t.get('leisure') or t.get('landuse') or (t.get('amenity') if t.get('amenity') == 'parking' else None)
         if t.get('natural') == 'water' or t.get('landuse') in ('reservoir', 'basin'):
             for p in ps:
@@ -289,16 +357,37 @@ for e in els:
 cities = []
 for r in json.load(open(raw_dir + '/admin.json'))['elements']:
     for p in rings(r): cities.append([r['tags']['name'], enc(clip(clean(p), 2000))])
-out = dict(half=[HX, HY], names=names, roads=R, rail=rail, sig=sig, cities=cities, canals=canals, poi=poi,
+TALL = 34
+tow = [[round(h), ty, *enc(p)] for ty, h, p, _ in B if h >= TALL*10]
+json.dump(tow, open(out_dir + '/towers.json', 'w'), separators=(',', ':'))
+for n, s_, w_, n_, e_ in (('Key Biscayne', 25.655, -80.185, 25.7265, -80.140), ('Virginia Key', 25.7265, -80.185, 25.765, -80.140)):  # missing from the border data
+    cities.append([n, enc([pt(n_, w_), pt(n_, e_), pt(s_, e_), pt(s_, w_)])])
+out = dict(bounds=[X0, Y0, X1, Y1], names=names, sea=[enc(p) for p in seas], guide=guide, piers=piers, roads=R, rail=rail, sig=sig, cities=cities, canals=canals, poi=poi,
            land=[[k, *enc(p)] for k, p in land], water=[enc(p) for p in water])
 os.makedirs(out_dir + '/b', exist_ok=True)
+# driveways, aisles and alleys are more than half of all streets, so they stream with the buildings: cut at tile borders
+tiles = collections.defaultdict(lambda: dict(b=[], r=[]))
+def dec(a):
+    o, x, y = [], 0, 0
+    for k in range(0, len(a), 2): x += a[k]; y += a[k+1]; o.append((x, y))
+    return o
+keep = []
+for r in R:
+    if r[0] != 6 or r[1] >= 150 or len(r) > 7: keep.append(r); continue
+    p = dec(r[5]); run, key = [p[0]], None
+    for a, b in zip(p, p[1:]):
+        k = ((a[0]+b[0])//2//10240, (a[1]+b[1])//2//10240)
+        if key is not None and k != key: tiles[key]['r'].append([r[1], *enc(run)]); run = [a]
+        key = k; run.append(b)
+    if len(run) > 1: tiles[key]['r'].append([r[1], *enc(run)])
+out['roads'] = keep
 json.dump(out, open(out_dir + '/city.json', 'w'), separators=(',', ':'), ensure_ascii=False)
-tiles = collections.defaultdict(list)
 for ty, h, p, _ in B:
     xs, ys = [q[0] for q in p], [q[1] for q in p]
-    tiles[(min(xs)+max(xs))//2//10240, (min(ys)+max(ys))//2//10240].append([ty, h, *enc(p)])
+    tiles[(min(xs)+max(xs))//2//10240, (min(ys)+max(ys))//2//10240]['b'].append([ty, h, *enc(p)])
 for (i, j), v in tiles.items(): json.dump(v, open(f'{out_dir}/b/{i}_{j}.json', 'w'), separators=(',', ':'))
 json.dump(sorted(f'{i}_{j}' for i, j in tiles), open(out_dir + '/tiles.json', 'w'))
 print('buildings', len(B), 'with height', hn, collections.Counter(b[0] for b in B))
-print('roads', len(R), 'raised', sum(1 for r in R if r[6]), 'high nodes', len(high), 'signals', len(sig))
+print('roads', len(keep), 'of', len(R), 'raised', sum(1 for r in R if r[6]), 'high nodes', len(high), 'signals', len(sig))
 print('land', len(land), 'water', len(water), 'canals', len(canals), 'poi', len(poi), 'signed', sum(1 for p in poi if p[4]), 'cities', [c[0] for c in cities])
+print('sea', len(seas), 'cells', sum(len(p) for p in seas), 'points; sea bridges', sum(1 for r in roads if r['sea']), 'highest', max(high.values()), 'towers', len(tow), 'guideways', len(guide), 'piers', len(piers))
